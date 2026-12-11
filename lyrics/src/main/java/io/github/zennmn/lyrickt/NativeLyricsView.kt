@@ -25,6 +25,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private const val CLICK_CONFIRM_TIMEOUT_MS = 8_000L
+private const val BROWSE_RETURN_DELAY_MS = 5_000L
 private const val CLICK_CONFIRM_EARLY_MS = 80L
 private const val AMLL_ROW_TRANSITION_MS = 400f
 private const val AMLL_MAX_BLUR = 5f
@@ -296,10 +297,13 @@ open class NativeLyricsView @JvmOverloads constructor(
     private var snapInk = true
     private var touched = false
     private var browsing = false
-    private var idleSince = Long.MIN_VALUE
+    private var browseReturnAt = 0L
+    private val resumePlaybackFollow = Runnable { updateFrame() }
+    private var handlingGenericScroll = false
     private var translation = true
     private var pronunciation = false
     private var distanceBlurEnabled = true
+    private var hidePassedLyricsEnabled = true
     private var distanceBlurOffsetPx = 0
     private var lyricFontWeight = 0
     private var typefaceRevision = 0
@@ -382,15 +386,16 @@ open class NativeLyricsView @JvmOverloads constructor(
         addOnScrollListener(object : OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                 if (newState == SCROLL_STATE_DRAGGING) {
-                    browsing = true
-                    finishMoves()
-                    isVerticalScrollBarEnabled = true
-                    onUserScroll?.invoke()
+                    beginBrowsing()
                 }
                 updateIdle()
             }
 
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (handlingGenericScroll && dy != 0) {
+                    beginBrowsing()
+                    updateIdle()
+                }
                 refreshScrollBar()
                 scheduleFrame()
             }
@@ -414,7 +419,7 @@ open class NativeLyricsView @JvmOverloads constructor(
         playbackSampleMs = 0L
         hasClock = false
         this.playing = false
-        browsing = false
+        stopBrowsing()
         scrollParameters = LyricSpring.scroll(false, null)
         seekPreview = null
         seekPresentationPlaying = null
@@ -487,6 +492,13 @@ open class NativeLyricsView @JvmOverloads constructor(
         if (distanceBlurEnabled == enabled && distanceBlurOffsetPx == offsetPx) return
         distanceBlurEnabled = enabled
         distanceBlurOffsetPx = offsetPx
+        if (document != null) updateFrame(keepBrowse = true)
+    }
+
+    /** Fades completed timed lines during playback follow. Browsing reveals them again. */
+    fun setHidePassedLyrics(enabled: Boolean) {
+        if (hidePassedLyricsEnabled == enabled) return
+        hidePassedLyricsEnabled = enabled
         if (document != null) updateFrame(keepBrowse = true)
     }
 
@@ -606,7 +618,7 @@ open class NativeLyricsView @JvmOverloads constructor(
         intro = false
         resetTime = true
         resetFocus = true
-        browsing = false
+        stopBrowsing()
         stopScroll()
         scheduleFrame()
     }
@@ -667,7 +679,7 @@ open class NativeLyricsView @JvmOverloads constructor(
             seekConfirmationFloor = null
             resetTime = true
             resetFocus = true
-            browsing = false
+            stopBrowsing()
             stopScroll()
         }
         scheduleFrame()
@@ -781,6 +793,7 @@ open class NativeLyricsView @JvmOverloads constructor(
         }
         val now = SystemClock.uptimeMillis()
         val engine = timeline
+        val resumeBrowse = !keepBrowse && browsing && browseReturnAt != 0L && now >= browseReturnAt
         if (engine != null && document?.timing != "None" && (seekPreview != null || hasClock)) {
             val forceClockRebase = clearClockDispatchForNextFrame
             val time = seekPreview ?: run {
@@ -819,12 +832,14 @@ open class NativeLyricsView @JvmOverloads constructor(
                     overlapFocusFloor = null
                 }
                 setGap(gap, dismiss = animate && presentationPlaying && next.isTimeJumped && rawGap == null, now = now)
-                if (!keepBrowse && (first || next.hasChanged || resetFocus || gapChanged)) {
-                    updateFocus(engine, next, previous, now, first, gapChanged)
+                if (!keepBrowse && (first || next.hasChanged || resetFocus || gapChanged || resumeBrowse)) {
+                    updateFocus(engine, next, previous, now, first, gapChanged, resumeBrowse = resumeBrowse)
                 }
                 resetTime = false
                 resetFocus = false
                 intro = false
+            } else if (resumeBrowse) {
+                snapshot?.let { updateFocus(engine, it, it, now, first = false, gapChanged = false, resumeBrowse = true) }
             }
         }
         if (!keepBrowse && engine != null) {
@@ -881,6 +896,7 @@ open class NativeLyricsView @JvmOverloads constructor(
         first: Boolean,
         gapChanged: Boolean,
         viewportTarget: Int? = null,
+        resumeBrowse: Boolean = false,
     ) {
         frameWork?.let { it.focusUpdates++ }
         if (engine.lines.isEmpty()) return
@@ -892,14 +908,11 @@ open class NativeLyricsView @JvmOverloads constructor(
         val lyricFocus = viewportTarget ?: floor?.let { minimum ->
             next.highlightedLineIndices.firstOrNull { it >= minimum } ?: minimum
         } ?: next.scrollToIndex
-        val resumingFollow = browsing && !resetFocus
-        val canResume = resumingFollow && !inGap && !touched && scrollState == SCROLL_STATE_IDLE &&
-            now - idleSince >= 500L && (next.enteredLineIndices.isNotEmpty() ||
-                previous?.activeInterlude != null && next.activeInterlude == null)
+        val resumingFollow = browsing && resumeBrowse && !resetFocus
         // The browsing window may contain neither lyric. Test the space at the
         // normal anchor before capturing or aligning to the final destination.
         val browsePromotion = next.latestHighlightedIndex?.takeIf { latest ->
-            canResume && latest > lyricFocus &&
+            resumingFollow && !inGap && latest > lyricFocus &&
                 ink.overlapExceedsViewport(lyricFocus, latest, next.expandedBackgroundLineIndices, now)
         }?.let { nextOverlapFocus(next, lyricFocus, it, now) }
         val line = (next.activeInterlude?.nextLineIndex
@@ -909,7 +922,7 @@ open class NativeLyricsView @JvmOverloads constructor(
         val id = rows.getOrNull(target)?.id ?: return
         val focusChanged = id != installedFocus
         val interval = if (line > 0) engine.lines[line].entryAt - engine.lines[line - 1].entryAt else null
-        val seekingBrowseReturn = canResume && (browsePromotion != null || !visible(target))
+        val seekingBrowseReturn = resumingFollow && (browsePromotion != null || !visible(target))
         val spring = LyricSpring.scroll(
             resetFocus || next.isTimeJumped || next.activeInterlude != null || seekingBrowseReturn,
             interval,
@@ -917,8 +930,8 @@ open class NativeLyricsView @JvmOverloads constructor(
         )
         // Refresh the AMLL parameters even when the active row does not need to scroll.
         scrollParameters = spring
-        if (resumingFollow && !canResume) return
-        if (canResume) browsing = false
+        if (browsing && !resetFocus && !resumingFollow) return
+        if (resumingFollow) stopBrowsing()
         val reanchorInterlude = inGap && resetFocus
         // Removing the old dots can move the focused lyric even after focus has left the gap.
         val sameFocus = !focusChanged && !first && !reanchorInterlude
@@ -1324,9 +1337,30 @@ open class NativeLyricsView @JvmOverloads constructor(
         }
     }
 
+    private fun beginBrowsing() {
+        browsing = true
+        finishMoves()
+        isVerticalScrollBarEnabled = true
+        onUserScroll?.invoke()
+    }
+
+    private fun stopBrowsing() {
+        browsing = false
+        clearBrowseReturn()
+    }
+
+    private fun clearBrowseReturn() {
+        browseReturnAt = 0L
+        removeCallbacks(resumePlaybackFollow)
+    }
+
     private fun updateIdle() {
-        val idle = !touched && scrollState == SCROLL_STATE_IDLE
-        idleSince = if (idle) SystemClock.uptimeMillis() else Long.MIN_VALUE
+        clearBrowseReturn()
+        if (browsing && timeline?.lines?.isNotEmpty() == true && document?.timing != "None" &&
+            !touched && scrollState == SCROLL_STATE_IDLE && isAttachedToWindow) {
+            browseReturnAt = SystemClock.uptimeMillis() + BROWSE_RETURN_DELAY_MS
+            postDelayed(resumePlaybackFollow, BROWSE_RETURN_DELAY_MS)
+        }
         refreshScrollBar()
         scheduleFrame()
     }
@@ -1352,18 +1386,28 @@ open class NativeLyricsView @JvmOverloads constructor(
         return handled
     }
 
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        handlingGenericScroll = event.actionMasked == MotionEvent.ACTION_SCROLL
+        try {
+            return super.onGenericMotionEvent(event)
+        } finally {
+            handlingGenericScroll = false
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         animate = !lightweightMode && ValueAnimator.areAnimatorsEnabled()
         if (clickPreviewDeadline != 0L) {
             postDelayed(expireClickPreview, (clickPreviewDeadline - SystemClock.uptimeMillis()).coerceAtLeast(0L))
         }
-        scheduleFrame()
+        updateIdle()
     }
 
     override fun onDetachedFromWindow() {
         removeCallbacks(animateFrame)
         removeCallbacks(expireClickPreview)
+        clearBrowseReturn()
         framePosted = false
         touched = false
         gapDismissal = null
@@ -1625,13 +1669,20 @@ open class NativeLyricsView @JvmOverloads constructor(
         now: Long,
     ) {
         val view = holder.itemView as LyricInkView
+        val timing = document?.timing
+        val lineIndex = row.line
+        val end = lineIndex?.let { timeline?.lines?.get(it)?.originalEnd }
         val target = when {
+            // A group's original end includes attached backing vocals, even if focus has moved on.
+            hidePassedLyricsEnabled && !browsing && timing != "None" && snapshot != null &&
+                end != null && position >= end -> 0f
             // The sweep palette handles the entire Word row's emphasis transition.
-            document?.timing == "Word" -> 1f
+            timing == "Word" -> 1f
+            browsing && lineIndex != null && timing == "Line" -> .85f
             active -> .85f
             // `Line` has one untimed token per row, matching AMLL's non-dynamic data.
             // Static reader mode (`None`) stays fully readable.
-            row.line != null && document?.timing == "Line" -> .2f
+            lineIndex != null && timing == "Line" -> .2f
             else -> 1f
         }
         if (!holder.wrapperInitialized || !animate) {

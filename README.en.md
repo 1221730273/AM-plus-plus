@@ -58,6 +58,7 @@ Import ZIP plugins to add more features. See the [plugin development guide](docs
 | Tablet dual-pane player | On | Displays playback controls and live lyrics side by side in landscape. |
 | Show cellular data settings | Off | Shows the native cellular data options in settings. |
 | Bidirectional lyric blur | On | Keeps the current line clear while surrounding lyrics gradually blur, with adjustable intensity (Android 12+). |
+| Hide played lyrics | On | The lyrics component fades each timed line after its vocals end. Scroll to read earlier lines. After five seconds of idle time, the view returns to the playback position. |
 | CJK long-tail lyric animation | On | Adds a sweeping highlight to sustained Chinese, Japanese, and Korean lyrics. |
 | Song title correction | Off | Displays titles and related information using the song's original region, Mainland China, or Japan. |
 | Custom lyrics | Off | Imports and edits TTML lyrics, with online fetching and ZIP backup and restore. |

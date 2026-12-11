@@ -230,6 +230,8 @@ internal class LyricInkView(
         set(value) {
             if (field == value) return
             val wasExpanded = usesExpandedRowEffect
+            if (value == 0f) importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            else if (field == 0f) importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
             field = value
             applyRowEffectProperties()
             if (usesExpandedRowEffect || wasExpanded) invalidate()
@@ -324,7 +326,7 @@ internal class LyricInkView(
     private val rowPressInsetPx = dp(KARAOKE_ROW_MARGIN_DP).roundToInt()
     private var rowPressBackground: Drawable? = null
     private var touchActivationAllowed = true
-    internal val rowActivationAllowed: Boolean get() = touchActivationAllowed
+    internal val rowActivationAllowed: Boolean get() = touchActivationAllowed && wrapperOpacity > 0f
 
     private var expandedContentHeight = 0
     private var collapsedContentHeight = 0
@@ -546,6 +548,7 @@ internal class LyricInkView(
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (wrapperOpacity == 0f) return false
             val inset = pressInsetFor(width)
             touchActivationAllowed = event.x >= inset && event.x < width - inset
         }

@@ -906,6 +906,7 @@ internal class AppleMusicLyricsComponentTarget(
             hideChinesePronunciation = settings.hideChinesePronunciation
             component.setLightweightMode(settings.lyricsLightweightMode)
             component.setDistanceBlur(settings.futureBlurEnabled, settings.lyricBlurRadiusOffsetPx)
+            component.setHidePassedLyrics(settings.hidePassedLyrics)
             typographyOverrides = settings.lyricsTypography
             component.setFontWeight(typographyOverrides.fontWeight)
             fragmentRef.get()?.let { presentation?.syncPronunciationLayout(it) }

@@ -117,6 +117,7 @@ class OrdinarySettingsWritePolicyTest {
                 "phone_liquid_glass_mini_rebound_percent" to 100,
                 "phone_liquid_glass_mini_sink_bounce_dp" to 4,
                 "future_blur_enabled" to false,
+                "hide_passed_lyrics" to true,
                 "lyrics_lightweight_mode" to false,
                 "hide_chinese_pronunciation" to false,
                 "auto_mix_enabled" to false,
