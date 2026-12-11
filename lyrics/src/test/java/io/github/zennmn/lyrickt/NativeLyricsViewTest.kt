@@ -981,18 +981,19 @@ class NativeLyricsViewTest {
             assertTrue(row.wrapperOpacity > 0f && row.wrapperOpacity < 1f)
             ShadowSystemClock.advanceBy(Duration.ofMillis(200))
             view.runSingleFrameForTest()
-            assertEquals(View.INVISIBLE, row.visibility)
-            assertEquals(View.VISIBLE, view.row(1).visibility)
+            assertEquals(0f, row.wrapperOpacity, 0f)
+            assertFalse(row.rowActivationAllowed)
+            assertEquals(1f, view.row(1).wrapperOpacity, 0f)
 
             view.setLightweightMode(true)
             view.setHidePassedLyrics(false)
-            assertEquals(View.VISIBLE, row.visibility)
+            assertTrue(row.rowActivationAllowed)
             view.setHidePassedLyrics(true)
-            assertEquals(View.INVISIBLE, row.visibility)
+            assertFalse(row.rowActivationAllowed)
             view.previewSeek(500)
             view.runSingleFrameForTest()
             assertEquals(1f, row.wrapperOpacity, 0f)
-            assertEquals(View.VISIBLE, row.visibility)
+            assertTrue(row.rowActivationAllowed)
         }
     }
 
@@ -1307,9 +1308,9 @@ class NativeLyricsViewTest {
             looper.idleFor(Duration.ofSeconds(5))
             assertTrue(view.isBrowsingForTest())
             touch(MotionEvent.ACTION_CANCEL)
-            looper.idleFor(Duration.ofMillis(4_999))
+            looper.idleFor(Duration.ofMillis(4_500))
             assertTrue(view.isBrowsingForTest())
-            looper.idleFor(Duration.ofMillis(1))
+            looper.idleFor(Duration.ofMillis(600))
             assertFalse(view.isBrowsingForTest())
         }
     }
