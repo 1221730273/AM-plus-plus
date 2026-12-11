@@ -13,6 +13,39 @@ import org.junit.Test
 
 class ModuleSettingsSchemaTest {
     @Test
+    fun `automatic lyric return inherits the legacy combined setting`() {
+        val hideKey = "hide_passed_lyrics"
+        val returnKey = "auto_return_lyrics"
+        assertEquals(true, ModuleSettings().autoReturnLyrics)
+        assertEquals(true, ModuleSettingsSchema.decode(emptyMap<String, Any>()).autoReturnLyrics)
+
+        for (legacyEnabled in listOf(false, true)) {
+            val legacy = mapOf(hideKey to legacyEnabled)
+            assertEquals(legacyEnabled, ModuleSettingsSchema.decodeOrdinarySettings(legacy).autoReturnLyrics)
+            val upgraded = ModuleSettingsSchema.upgrade(legacy, emptyMap<String, Any>())
+            assertEquals(legacyEnabled, upgraded?.get(returnKey))
+        }
+    }
+
+    @Test
+    fun `played lyric hiding and automatic return preserve all independent choices`() {
+        for (hide in listOf(false, true)) {
+            for (autoReturn in listOf(false, true)) {
+                val settings = ModuleSettings(hidePassedLyrics = hide, autoReturnLyrics = autoReturn)
+                val ordinary = ModuleSettingsSchema.encodeOrdinarySettings(settings)
+                val restored = ModuleSettingsSchema.decodeOrdinarySettings(ordinary)
+                assertEquals(hide, ordinary["hide_passed_lyrics"])
+                assertEquals(autoReturn, ordinary["auto_return_lyrics"])
+                assertEquals(hide, restored.hidePassedLyrics)
+                assertEquals(autoReturn, restored.autoReturnLyrics)
+                val backup = ModuleSettingsSchema.decode(ModuleSettingsSchema.encode(settings))
+                assertEquals(hide, backup.hidePassedLyrics)
+                assertEquals(autoReturn, backup.autoReturnLyrics)
+            }
+        }
+    }
+
+    @Test
     fun `hiding played lyrics defaults on and preserves an explicit opt out`() {
         val key = "hide_passed_lyrics"
         assertEquals(true, ModuleSettings().hidePassedLyrics)
@@ -139,6 +172,7 @@ class ModuleSettingsSchemaTest {
                 "phone_liquid_glass_mini_sink_bounce_dp" to 4,
                 "future_blur_enabled" to false,
                 "hide_passed_lyrics" to true,
+                "auto_return_lyrics" to true,
                 "lyrics_lightweight_mode" to false,
                 "hide_chinese_pronunciation" to false,
                 "auto_mix_enabled" to false,
@@ -208,6 +242,7 @@ class ModuleSettingsSchemaTest {
                 "phone_liquid_glass_mini_sink_bounce_dp" to 4,
                 "future_blur_enabled" to true,
                 "hide_passed_lyrics" to true,
+                "auto_return_lyrics" to true,
                 "lyrics_lightweight_mode" to false,
                 "hide_chinese_pronunciation" to false,
                 "auto_mix_enabled" to false,

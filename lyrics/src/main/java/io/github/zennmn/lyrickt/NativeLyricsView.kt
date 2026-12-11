@@ -306,6 +306,7 @@ open class NativeLyricsView @JvmOverloads constructor(
     private var pronunciation = false
     private var distanceBlurEnabled = true
     private var hidePassedLyricsEnabled = true
+    private var autoReturnLyricsEnabled = true
     private var distanceBlurOffsetPx = 0
     private var lyricFontWeight = 0
     private var typefaceRevision = 0
@@ -497,12 +498,18 @@ open class NativeLyricsView @JvmOverloads constructor(
         if (document != null) updateFrame(keepBrowse = true)
     }
 
-    /** Fades completed timed lines and resumes playback follow after a browse timeout. */
+    /** Fades completed timed lines during playback follow. Browsing reveals them again. */
     fun setHidePassedLyrics(enabled: Boolean) {
         if (hidePassedLyricsEnabled == enabled) return
         hidePassedLyricsEnabled = enabled
-        if (enabled) updateIdle() else clearBrowseReturn()
         if (document != null) updateFrame(keepBrowse = true)
+    }
+
+    /** Returns to the playback position after five seconds of inactivity while browsing. */
+    fun setAutoReturnLyrics(enabled: Boolean) {
+        if (autoReturnLyricsEnabled == enabled) return
+        autoReturnLyricsEnabled = enabled
+        if (enabled) updateIdle() else clearBrowseReturn()
     }
 
     /** Keeps lyric timing and sweep while suppressing decorative motion and distance blur. */
@@ -911,7 +918,7 @@ open class NativeLyricsView @JvmOverloads constructor(
         val lyricFocus = viewportTarget ?: floor?.let { minimum ->
             next.highlightedLineIndices.firstOrNull { it >= minimum } ?: minimum
         } ?: next.scrollToIndex
-        val canFollowLineEntry = browsing && !hidePassedLyricsEnabled && !inGap && !touched &&
+        val canFollowLineEntry = browsing && !autoReturnLyricsEnabled && !inGap && !touched &&
             scrollState == SCROLL_STATE_IDLE &&
             idleSince?.let { now - it >= LINE_ENTRY_FOLLOW_DELAY_MS } == true &&
             (next.enteredLineIndices.isNotEmpty() ||
@@ -1366,7 +1373,7 @@ open class NativeLyricsView @JvmOverloads constructor(
         clearBrowseReturn()
         val idleAt = SystemClock.uptimeMillis().takeIf { !touched && scrollState == SCROLL_STATE_IDLE }
         idleSince = idleAt
-        if (hidePassedLyricsEnabled && idleAt != null && browsing && isAttachedToWindow &&
+        if (autoReturnLyricsEnabled && idleAt != null && browsing && isAttachedToWindow &&
             timeline?.lines?.isNotEmpty() == true && document?.timing != "None") {
             browseReturnAt = idleAt + BROWSE_RETURN_DELAY_MS
             postDelayed(resumePlaybackFollow, BROWSE_RETURN_DELAY_MS)
@@ -1397,7 +1404,7 @@ open class NativeLyricsView @JvmOverloads constructor(
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        handlingGenericScroll = hidePassedLyricsEnabled && document?.timing != "None" &&
+        handlingGenericScroll = (hidePassedLyricsEnabled || autoReturnLyricsEnabled) && document?.timing != "None" &&
             event.actionMasked == MotionEvent.ACTION_SCROLL
         try {
             return super.onGenericMotionEvent(event)

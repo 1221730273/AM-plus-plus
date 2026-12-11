@@ -986,6 +986,9 @@ class NativeLyricsViewTest {
             assertEquals(1f, view.row(1).wrapperOpacity, 0f)
 
             view.setLightweightMode(true)
+            view.setAutoReturnLyrics(false)
+            assertEquals(0f, row.wrapperOpacity, 0f)
+            assertFalse(row.rowActivationAllowed)
             view.setHidePassedLyrics(false)
             assertTrue(row.rowActivationAllowed)
             view.setHidePassedLyrics(true)
@@ -1287,7 +1290,7 @@ class NativeLyricsViewTest {
     }
 
     @Test
-    fun disablingTheEffectCancelsTheTimeoutAndRestoresFollowAtLineEntry() {
+    fun disablingAutoReturnCancelsTheTimeoutAndRestoresFollowAtLineEntry() {
         Robolectric.buildActivity(Activity::class.java).setup().use { host ->
             val view = host.get().lyricsViewport(400)
             view.setSong(longSong(), positionMs = 1_000L)
@@ -1295,7 +1298,7 @@ class NativeLyricsViewTest {
             view.browseToForTest(6, elapsedMs = 0)
             val looper = shadowOf(Looper.getMainLooper())
             looper.idleFor(Duration.ofSeconds(2))
-            view.setHidePassedLyrics(false)
+            view.setAutoReturnLyrics(false)
             looper.idleFor(Duration.ofSeconds(6))
             assertTrue(view.isBrowsingForTest())
 
@@ -1307,17 +1310,36 @@ class NativeLyricsViewTest {
     }
 
     @Test
-    fun reEnablingTheEffectStartsAFullTimeoutWhileBrowsing() {
+    fun reEnablingAutoReturnStartsAFullTimeoutWhileBrowsingWithFadingOff() {
         Robolectric.buildActivity(Activity::class.java).setup().use { host ->
             val view = host.get().lyricsViewport(400)
             view.setHidePassedLyrics(false)
+            view.setAutoReturnLyrics(false)
             view.setSong(longSong(), positionMs = 1_000L)
             view.layoutForTest(400)
             view.browseToForTest(6, elapsedMs = 0)
             val looper = shadowOf(Looper.getMainLooper())
             looper.idleFor(Duration.ofSeconds(6))
-            view.setHidePassedLyrics(true)
+            view.setAutoReturnLyrics(true)
             looper.idleFor(Duration.ofMillis(4_500))
+            assertTrue(view.isBrowsingForTest())
+            looper.idleFor(Duration.ofMillis(600))
+            assertFalse(view.isBrowsingForTest())
+            assertEquals(0, view.focusedAdapterPositionForTest())
+        }
+    }
+
+    @Test
+    fun togglingFadingDuringBrowsingKeepsTheAutoReturnDeadline() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val view = host.get().lyricsViewport(400)
+            view.setSong(longSong(), positionMs = 1_000L)
+            view.layoutForTest(400)
+            view.browseToForTest(6, elapsedMs = 0)
+            val looper = shadowOf(Looper.getMainLooper())
+            looper.idleFor(Duration.ofSeconds(3))
+            view.setHidePassedLyrics(false)
+            looper.idleFor(Duration.ofMillis(1_500))
             assertTrue(view.isBrowsingForTest())
             looper.idleFor(Duration.ofMillis(600))
             assertFalse(view.isBrowsingForTest())

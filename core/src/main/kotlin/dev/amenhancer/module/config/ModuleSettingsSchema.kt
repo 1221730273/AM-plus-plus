@@ -85,6 +85,10 @@ object ModuleSettingsSchema {
             ) ?: EnhancementDefaults.GLASS_MINI_SINK_BOUNCE_DP,
         futureBlurEnabled = values.boolean(KEY_FUTURE_BLUR, default = true),
         hidePassedLyrics = values.boolean(KEY_HIDE_PASSED_LYRICS, default = true),
+        autoReturnLyrics = values.boolean(
+            KEY_AUTO_RETURN_LYRICS,
+            default = values.boolean(KEY_HIDE_PASSED_LYRICS, default = true),
+        ),
         lyricsLightweightMode = values.boolean(KEY_LYRICS_LIGHTWEIGHT_MODE, default = false),
         hideChinesePronunciation = values.boolean(KEY_HIDE_CHINESE_PRONUNCIATION, default = false),
         autoMixEnabled = values.boolean(KEY_AUTO_MIX, default = false),
@@ -180,6 +184,7 @@ object ModuleSettingsSchema {
                 ),
             KEY_FUTURE_BLUR to settings.futureBlurEnabled,
             KEY_HIDE_PASSED_LYRICS to settings.hidePassedLyrics,
+            KEY_AUTO_RETURN_LYRICS to settings.autoReturnLyrics,
             KEY_LYRICS_LIGHTWEIGHT_MODE to settings.lyricsLightweightMode,
             KEY_HIDE_CHINESE_PRONUNCIATION to settings.hideChinesePronunciation,
             KEY_AUTO_MIX to settings.autoMixEnabled,
@@ -466,6 +471,7 @@ object ModuleSettingsSchema {
         KEY_PHONE_LIQUID_GLASS_MINI_SINK_BOUNCE_DP,
         KEY_FUTURE_BLUR,
         KEY_HIDE_PASSED_LYRICS,
+        KEY_AUTO_RETURN_LYRICS,
         KEY_LYRICS_LIGHTWEIGHT_MODE,
         KEY_HIDE_CHINESE_PRONUNCIATION,
         KEY_AUTO_MIX,
@@ -534,6 +540,7 @@ object ModuleSettingsSchema {
         "phone_liquid_glass_mini_sink_bounce_dp"
     private const val KEY_FUTURE_BLUR = "future_blur_enabled"
     private const val KEY_HIDE_PASSED_LYRICS = "hide_passed_lyrics"
+    private const val KEY_AUTO_RETURN_LYRICS = "auto_return_lyrics"
     private const val KEY_LYRICS_LIGHTWEIGHT_MODE = "lyrics_lightweight_mode"
     private const val KEY_HIDE_CHINESE_PRONUNCIATION = "hide_chinese_pronunciation"
     private const val KEY_AUTO_MIX = "auto_mix_enabled"

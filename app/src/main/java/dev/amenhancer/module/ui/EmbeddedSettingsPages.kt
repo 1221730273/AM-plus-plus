@@ -669,6 +669,7 @@ private fun EmbeddedSettingsHost.EmbeddedSettingsHome(
     val effectCount = listOf(
         settings.futureBlurEnabled,
         hasLyricsComponent && !usesLegacyLyrics && settings.hidePassedLyrics,
+        hasLyricsComponent && !usesLegacyLyrics && settings.autoReturnLyrics,
         hasLyricsComponent && settings.lyricsLightweightMode,
         usesLegacyLyrics && settings.cjkKaraokeAnimationEnabled,
         usesLegacyLyrics && settings.lyricEffectsOptimizationEnabled,

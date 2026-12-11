@@ -137,6 +137,12 @@ internal fun EmbeddedSettingsHost.EmbeddedLyricsEffectsPage(
                     onCheckedChange = { value -> onEdit { it.copy(hidePassedLyrics = value) } },
                 )
                 EmbeddedSettingSwitch(
+                    title = localizedText(ModuleText.AUTO_RETURN_LYRICS),
+                    summary = localizedText(ModuleText.AUTO_RETURN_LYRICS_SUMMARY),
+                    checked = settings.autoReturnLyrics,
+                    onCheckedChange = { value -> onEdit { it.copy(autoReturnLyrics = value) } },
+                )
+                EmbeddedSettingSwitch(
                     title = localizedText(ModuleText.LYRICS_LIGHTWEIGHT_MODE),
                     summary = localizedText(ModuleText.LYRICS_LIGHTWEIGHT_MODE_SUMMARY),
                     checked = settings.lyricsLightweightMode,
