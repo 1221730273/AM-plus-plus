@@ -937,6 +937,7 @@ class NativeLyricsViewTest {
     fun lineModeKeepsItsWrapperFadeOnEntryAndExit() {
         Robolectric.buildActivity(Activity::class.java).setup().use { host ->
             val view = NativeLyricsView(host.get())
+            view.setHidePassedLyrics(false)
             host.get().setContentView(view)
             val line = LyricLine(1_000L, 3_000L, LyricVoice("line"))
             view.setSong(LyricSong(timing = "Line", duration = 5_000L, lines = listOf(line)), 100L)
@@ -958,6 +959,40 @@ class NativeLyricsViewTest {
 
             moveTo(1_500L, from = .2f, to = .85f)
             moveTo(3_500L, from = .85f, to = .2f)
+        }
+    }
+
+    @Test
+    fun lastLineFadesOutAfterBackingVocalAndReturnsAfterSeekingBack() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val view = host.get().lyricsViewport()
+            val line = LyricLine(1_000, 3_000,
+                LyricVoice("lead", tokens = listOf(LyricToken(1_000, 2_000, "lead"))),
+                LyricVoice("echo", tokens = listOf(LyricToken(2_000, 3_000, "echo"))))
+            view.setSong(LyricSong(timing = "Word", lines = listOf(line), credits = listOf("writer")), 2_500)
+            view.layoutForTest()
+            val row = view.row()
+            assertEquals(1f, row.wrapperOpacity, 0f)
+
+            view.syncPlayback(3_000, playing = false)
+            view.runSingleFrameForTest()
+            ShadowSystemClock.advanceBy(Duration.ofMillis(200))
+            view.runSingleFrameForTest()
+            assertTrue(row.wrapperOpacity > 0f && row.wrapperOpacity < 1f)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(200))
+            view.runSingleFrameForTest()
+            assertEquals(View.INVISIBLE, row.visibility)
+            assertEquals(View.VISIBLE, view.row(1).visibility)
+
+            view.setLightweightMode(true)
+            view.setHidePassedLyrics(false)
+            assertEquals(View.VISIBLE, row.visibility)
+            view.setHidePassedLyrics(true)
+            assertEquals(View.INVISIBLE, row.visibility)
+            view.previewSeek(500)
+            view.runSingleFrameForTest()
+            assertEquals(1f, row.wrapperOpacity, 0f)
+            assertEquals(View.VISIBLE, row.visibility)
         }
     }
 
@@ -1208,6 +1243,78 @@ class NativeLyricsViewTest {
     }
 
     @Test
+    fun browsingRevealsCompletedLinesAndTappingOneImmediatelyResumesFollow() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val view = host.get().lyricsViewport(400)
+            view.setLightweightMode(true)
+            view.setSong(longSong(), positionMs = 13_000L)
+            view.layoutForTest(400)
+            view.browseToForTest(1, elapsedMs = 0)
+            view.runSingleFrameForTest()
+            val earlier = view.row(1)
+            assertEquals(View.VISIBLE, earlier.visibility)
+            assertEquals(1f, earlier.wrapperOpacity, 0f)
+
+            var requested: Long? = null
+            view.onSeek = { requested = it }
+            earlier.performClick()
+            view.runSingleFrameForTest()
+            assertEquals(2_000L, requested)
+            assertFalse(view.isBrowsingForTest())
+            assertEquals(1, view.focusedAdapterPositionForTest())
+        }
+    }
+
+    @Test
+    fun idleBrowseReturnFollowsTheCurrentPausedLineWithoutAnotherPlaybackUpdate() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val view = host.get().lyricsViewport(400)
+            view.setSong(longSong(), positionMs = 1_000L)
+            view.layoutForTest(400)
+            view.browseToForTest(6, elapsedMs = 0)
+            val looper = shadowOf(Looper.getMainLooper())
+            looper.idleFor(Duration.ofMillis(4_999))
+            assertTrue(view.isBrowsingForTest())
+
+            looper.idleFor(Duration.ofMillis(1))
+            assertFalse(view.isBrowsingForTest())
+            assertEquals(0, view.focusedAdapterPositionForTest())
+            view.layoutNowForTest(400)
+            looper.idleFor(Duration.ofSeconds(1))
+            assertEquals(view.paddingTop.toFloat(), view.row(0).y, 1f)
+        }
+    }
+
+    @Test
+    fun touchingLyricsAgainDefersTheIdleReturnUntilRelease() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val view = host.get().lyricsViewport(400)
+            view.setSong(longSong(), positionMs = 1_000L)
+            view.layoutForTest(400)
+            view.browseToForTest(6, elapsedMs = 0)
+            val looper = shadowOf(Looper.getMainLooper())
+            looper.idleFor(Duration.ofSeconds(4))
+
+            val downTime = SystemClock.uptimeMillis()
+            fun touch(action: Int) {
+                val event = MotionEvent.obtain(
+                    downTime, SystemClock.uptimeMillis(), action, view.width / 2f, view.height / 2f, 0,
+                )
+                view.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            touch(MotionEvent.ACTION_DOWN)
+            looper.idleFor(Duration.ofSeconds(5))
+            assertTrue(view.isBrowsingForTest())
+            touch(MotionEvent.ACTION_CANCEL)
+            looper.idleFor(Duration.ofMillis(4_999))
+            assertTrue(view.isBrowsingForTest())
+            looper.idleFor(Duration.ofMillis(1))
+            assertFalse(view.isBrowsingForTest())
+        }
+    }
+
+    @Test
     fun distantBrowseReturnAnimatesFromAboveWhenScrolledPastFocus() {
         assertDistantBrowseReturnAnimates(
             lineCount = 40,
@@ -1364,7 +1471,7 @@ class NativeLyricsViewTest {
         }
     }
 
-    private fun NativeLyricsView.browseToForTest(position: Int, offset: Int = 0) {
+    private fun NativeLyricsView.browseToForTest(position: Int, offset: Int = 0, elapsedMs: Long = 5_000L) {
         val downTime = SystemClock.uptimeMillis()
         fun touch(action: Int, fraction: Float, elapsed: Long) {
             val event = MotionEvent.obtain(downTime, downTime + elapsed, action, width / 2f, height * fraction, 0)
@@ -1377,9 +1484,9 @@ class NativeLyricsViewTest {
         touch(MotionEvent.ACTION_UP, .15f, 48)
         stopScroll()
         (layoutManager as LinearLayoutManager).scrollToPositionWithOffset(position, offset)
-        layoutForTest(height)
+        layoutNowForTest(height)
         assertTrue(isBrowsingForTest())
-        ShadowSystemClock.advanceBy(Duration.ofMillis(600))
+        ShadowSystemClock.advanceBy(Duration.ofMillis(elapsedMs))
     }
 
     private fun assertDistantBrowseReturnAnimates(
@@ -1423,6 +1530,10 @@ class NativeLyricsViewTest {
             assertTrue(view.isBrowsingForTest())
             ShadowSystemClock.advanceBy(Duration.ofMillis(550))
             view.runSingleFrameForTest()
+            assertTrue(view.isBrowsingForTest())
+            view.syncPlayback(nextLineTimeMs, playing = false)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(3_900))
+            view.runSingleFrameForTest()
             assertFalse(view.isBrowsingForTest())
             assertEquals(expectedFocus, view.focusedAdapterPositionForTest())
             view.measure(
@@ -1439,7 +1550,6 @@ class NativeLyricsViewTest {
                 assertTrue("expected entry from above (-translationY), got $initialTranslation", initialTranslation < -100f)
             }
 
-            view.syncPlayback(nextLineTimeMs, playing = false)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
             val focusedAfterSettle = checkNotNull(view.findViewHolderForAdapterPosition(expectedFocus)).itemView
             assertEquals(view.paddingTop.toFloat(), focusedAfterSettle.top + focusedAfterSettle.translationY, 1f)
@@ -1478,10 +1588,14 @@ class NativeLyricsViewTest {
             // Step the playing clock without draining its continuously queued animation frames.
             ShadowSystemClock.advanceBy(Duration.ofMillis(550))
             view.runSingleFrameForTest()
-            assertTrue("idle alone should not end browsing", view.isBrowsingForTest())
+            assertTrue(view.isBrowsingForTest())
             ShadowSystemClock.advanceBy(Duration.ofMillis(550))
             view.runSingleFrameForTest()
             view.syncPlayback(2_100L, playing = false)
+            view.runSingleFrameForTest()
+            assertTrue("the next lyric should not interrupt browsing", view.isBrowsingForTest())
+            ShadowSystemClock.advanceBy(Duration.ofMillis(3_900))
+            view.runSingleFrameForTest()
             view.layoutForTest()
             assertFalse(view.isBrowsingForTest())
             assertEquals(expectedFocus, view.focusedAdapterPositionForTest())

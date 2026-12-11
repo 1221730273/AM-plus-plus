@@ -13,6 +13,18 @@ import org.junit.Test
 
 class ModuleSettingsSchemaTest {
     @Test
+    fun `hiding played lyrics defaults on and preserves an explicit opt out`() {
+        val key = "hide_passed_lyrics"
+        assertEquals(true, ModuleSettings().hidePassedLyrics)
+        assertEquals(true, ModuleSettingsSchema.decode(emptyMap<String, Any>()).hidePassedLyrics)
+        val encoded = ModuleSettingsSchema.encodeOrdinarySettings(ModuleSettings(hidePassedLyrics = false))
+        assertEquals(false, encoded[key])
+        assertFalse(ModuleSettingsSchema.decodeOrdinarySettings(encoded).hidePassedLyrics)
+        val upgraded = ModuleSettingsSchema.upgrade(mapOf(key to false), emptyMap<String, Any>())
+        assertEquals(false, upgraded?.get(key))
+    }
+
+    @Test
     fun `hiding Chinese pronunciation defaults off and is recognized as an ordinary setting`() {
         val key = "hide_chinese_pronunciation"
         assertFalse(ModuleSettings().hideChinesePronunciation)
@@ -126,6 +138,7 @@ class ModuleSettingsSchemaTest {
                 "phone_liquid_glass_mini_rebound_percent" to 100,
                 "phone_liquid_glass_mini_sink_bounce_dp" to 4,
                 "future_blur_enabled" to false,
+                "hide_passed_lyrics" to true,
                 "lyrics_lightweight_mode" to false,
                 "hide_chinese_pronunciation" to false,
                 "auto_mix_enabled" to false,
@@ -194,6 +207,7 @@ class ModuleSettingsSchemaTest {
                 "phone_liquid_glass_mini_rebound_percent" to 100,
                 "phone_liquid_glass_mini_sink_bounce_dp" to 4,
                 "future_blur_enabled" to true,
+                "hide_passed_lyrics" to true,
                 "lyrics_lightweight_mode" to false,
                 "hide_chinese_pronunciation" to false,
                 "auto_mix_enabled" to false,

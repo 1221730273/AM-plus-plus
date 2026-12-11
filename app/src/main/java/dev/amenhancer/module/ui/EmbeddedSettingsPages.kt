@@ -668,6 +668,7 @@ private fun EmbeddedSettingsHost.EmbeddedSettingsHome(
     val hasLyricsComponent = nativeBridge.supportsLyricsComponent(activity)
     val effectCount = listOf(
         settings.futureBlurEnabled,
+        hasLyricsComponent && !usesLegacyLyrics && settings.hidePassedLyrics,
         hasLyricsComponent && settings.lyricsLightweightMode,
         usesLegacyLyrics && settings.cjkKaraokeAnimationEnabled,
         usesLegacyLyrics && settings.lyricEffectsOptimizationEnabled,

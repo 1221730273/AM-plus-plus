@@ -230,6 +230,8 @@ internal class LyricInkView(
         set(value) {
             if (field == value) return
             val wasExpanded = usesExpandedRowEffect
+            // Keep the row's layout slot, but remove it from hit testing and accessibility once faded out.
+            if (value == 0f) visibility = INVISIBLE else if (field == 0f) visibility = VISIBLE
             field = value
             applyRowEffectProperties()
             if (usesExpandedRowEffect || wasExpanded) invalidate()
