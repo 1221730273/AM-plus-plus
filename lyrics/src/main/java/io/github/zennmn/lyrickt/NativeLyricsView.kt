@@ -26,6 +26,7 @@ import kotlin.math.roundToInt
 
 private const val CLICK_CONFIRM_TIMEOUT_MS = 8_000L
 private const val BROWSE_RETURN_DELAY_MS = 5_000L
+private const val LINE_ENTRY_FOLLOW_DELAY_MS = 500L
 private const val CLICK_CONFIRM_EARLY_MS = 80L
 private const val AMLL_ROW_TRANSITION_MS = 400f
 private const val AMLL_MAX_BLUR = 5f
@@ -297,6 +298,7 @@ open class NativeLyricsView @JvmOverloads constructor(
     private var snapInk = true
     private var touched = false
     private var browsing = false
+    private var idleSince: Long? = null
     private var browseReturnAt = 0L
     private val resumePlaybackFollow = Runnable { updateFrame() }
     private var handlingGenericScroll = false
@@ -495,10 +497,11 @@ open class NativeLyricsView @JvmOverloads constructor(
         if (document != null) updateFrame(keepBrowse = true)
     }
 
-    /** Fades completed timed lines during playback follow. Browsing reveals them again. */
+    /** Fades completed timed lines and resumes playback follow after a browse timeout. */
     fun setHidePassedLyrics(enabled: Boolean) {
         if (hidePassedLyricsEnabled == enabled) return
         hidePassedLyricsEnabled = enabled
+        if (enabled) updateIdle() else clearBrowseReturn()
         if (document != null) updateFrame(keepBrowse = true)
     }
 
@@ -908,7 +911,12 @@ open class NativeLyricsView @JvmOverloads constructor(
         val lyricFocus = viewportTarget ?: floor?.let { minimum ->
             next.highlightedLineIndices.firstOrNull { it >= minimum } ?: minimum
         } ?: next.scrollToIndex
-        val resumingFollow = browsing && resumeBrowse && !resetFocus
+        val canFollowLineEntry = browsing && !hidePassedLyricsEnabled && !inGap && !touched &&
+            scrollState == SCROLL_STATE_IDLE &&
+            idleSince?.let { now - it >= LINE_ENTRY_FOLLOW_DELAY_MS } == true &&
+            (next.enteredLineIndices.isNotEmpty() ||
+                previous?.activeInterlude != null && next.activeInterlude == null)
+        val resumingFollow = browsing && !resetFocus && (resumeBrowse || canFollowLineEntry)
         // The browsing window may contain neither lyric. Test the space at the
         // normal anchor before capturing or aligning to the final destination.
         val browsePromotion = next.latestHighlightedIndex?.takeIf { latest ->
@@ -1356,9 +1364,11 @@ open class NativeLyricsView @JvmOverloads constructor(
 
     private fun updateIdle() {
         clearBrowseReturn()
-        if (browsing && timeline?.lines?.isNotEmpty() == true && document?.timing != "None" &&
-            !touched && scrollState == SCROLL_STATE_IDLE && isAttachedToWindow) {
-            browseReturnAt = SystemClock.uptimeMillis() + BROWSE_RETURN_DELAY_MS
+        val idleAt = SystemClock.uptimeMillis().takeIf { !touched && scrollState == SCROLL_STATE_IDLE }
+        idleSince = idleAt
+        if (hidePassedLyricsEnabled && idleAt != null && browsing && isAttachedToWindow &&
+            timeline?.lines?.isNotEmpty() == true && document?.timing != "None") {
+            browseReturnAt = idleAt + BROWSE_RETURN_DELAY_MS
             postDelayed(resumePlaybackFollow, BROWSE_RETURN_DELAY_MS)
         }
         refreshScrollBar()
@@ -1387,7 +1397,8 @@ open class NativeLyricsView @JvmOverloads constructor(
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        handlingGenericScroll = event.actionMasked == MotionEvent.ACTION_SCROLL
+        handlingGenericScroll = hidePassedLyricsEnabled && document?.timing != "None" &&
+            event.actionMasked == MotionEvent.ACTION_SCROLL
         try {
             return super.onGenericMotionEvent(event)
         } finally {
@@ -1678,7 +1689,7 @@ open class NativeLyricsView @JvmOverloads constructor(
                 end != null && position >= end -> 0f
             // The sweep palette handles the entire Word row's emphasis transition.
             timing == "Word" -> 1f
-            browsing && lineIndex != null && timing == "Line" -> .85f
+            hidePassedLyricsEnabled && browsing && lineIndex != null && timing == "Line" -> .85f
             active -> .85f
             // `Line` has one untimed token per row, matching AMLL's non-dynamic data.
             // Static reader mode (`None`) stays fully readable.

@@ -1287,6 +1287,45 @@ class NativeLyricsViewTest {
     }
 
     @Test
+    fun disablingTheEffectCancelsTheTimeoutAndRestoresFollowAtLineEntry() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val view = host.get().lyricsViewport(400)
+            view.setSong(longSong(), positionMs = 1_000L)
+            view.layoutForTest(400)
+            view.browseToForTest(6, elapsedMs = 0)
+            val looper = shadowOf(Looper.getMainLooper())
+            looper.idleFor(Duration.ofSeconds(2))
+            view.setHidePassedLyrics(false)
+            looper.idleFor(Duration.ofSeconds(6))
+            assertTrue(view.isBrowsingForTest())
+
+            view.syncPlayback(2_100L, playing = false)
+            view.runSingleFrameForTest()
+            assertFalse(view.isBrowsingForTest())
+            assertEquals(1, view.focusedAdapterPositionForTest())
+        }
+    }
+
+    @Test
+    fun reEnablingTheEffectStartsAFullTimeoutWhileBrowsing() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val view = host.get().lyricsViewport(400)
+            view.setHidePassedLyrics(false)
+            view.setSong(longSong(), positionMs = 1_000L)
+            view.layoutForTest(400)
+            view.browseToForTest(6, elapsedMs = 0)
+            val looper = shadowOf(Looper.getMainLooper())
+            looper.idleFor(Duration.ofSeconds(6))
+            view.setHidePassedLyrics(true)
+            looper.idleFor(Duration.ofMillis(4_500))
+            assertTrue(view.isBrowsingForTest())
+            looper.idleFor(Duration.ofMillis(600))
+            assertFalse(view.isBrowsingForTest())
+            assertEquals(0, view.focusedAdapterPositionForTest())
+        }
+    }
+
+    @Test
     fun touchingLyricsAgainDefersTheIdleReturnUntilRelease() {
         Robolectric.buildActivity(Activity::class.java).setup().use { host ->
             val view = host.get().lyricsViewport(400)

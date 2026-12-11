@@ -207,10 +207,10 @@ enum class ModuleText(internal val english: String, internal val chinese: String
     BOTTOM_BAR_MINI_SINK_BOUNCE_SUMMARY("Extra dip past the mini player's resting height before it springs back · 4 dp is recommended", "迷你播放器下沉到最低点后额外多沉一点再弹回 · 推荐 4dp，0 为关闭"),
     BIDIRECTIONAL_LYRIC_BLUR("Bidirectional lyric blur", "双向歌词模糊"),
     BIDIRECTIONAL_LYRIC_BLUR_SUMMARY("Blur lyrics away from the current line", "模糊远离当前高亮行的歌词"),
-    HIDE_PASSED_LYRICS("Hide played lyrics", "隐藏已播放歌词"),
+    HIDE_PASSED_LYRICS("Fade played lyrics and return after scrolling", "歌词淡出与自动回位"),
     HIDE_PASSED_LYRICS_SUMMARY(
-        "Fade out played lines while following playback. Scroll to see them again.",
-        "跟随播放时淡出唱完的歌词，手动滚动可重新查看。",
+        "Fade out finished lines. Scroll to read them again. After 5 seconds of inactivity, return to the current line.",
+        "唱完的歌词会淡出，手动翻词时重新显示。停止滚动 5 秒后回到当前歌词。",
     ),
     LYRICS_LIGHTWEIGHT_MODE("Lightweight lyrics mode", "歌词轻量模式"),
     LYRICS_LIGHTWEIGHT_MODE_SUMMARY(
